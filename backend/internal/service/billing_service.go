@@ -319,6 +319,16 @@ func deepseekPeakMultiplierAt(now time.Time) float64 {
 	return 1.0
 }
 
+// Startwork retains the default Flash rate for Pro aliases from this billing instant.
+var deepseekProRoutesToFlashAt = time.Date(2026, 9, 14, 4, 0, 0, 0, time.UTC)
+
+func deepseekProBilledAsFlash(pricingAt time.Time) bool {
+	if pricingAt.IsZero() {
+		pricingAt = timezone.Now()
+	}
+	return !pricingAt.Before(deepseekProRoutesToFlashAt)
+}
+
 // isDeepSeekProModel 判断模型名是否归入 deepseek-v4-pro 档（含版本化名称，
 // 如 deepseek-v4-pro-0813）。
 func isDeepSeekProModel(model string) bool {
@@ -2119,13 +2129,13 @@ func (s *BillingService) applyModelSpecificPricingPolicyEx(model string, pricing
 	// 共享 fallbackPrices 指针。
 	// 档位判定：含 "deepseek-v4-pro" 的版本化名称（如 deepseek-v4-pro-0813）归 pro 档，
 	// 其余 deepseek-*（含已停服的 chat/reasoner 与未知型号）统一归 flash 档。
-	// 官方后续保留了 Pro 服务及其计费方式，Pro 不按日期切换成 Flash 价。
+	// Startwork 内置版沿用历史切换时点，之后的 Pro 默认价与 Flash 一致。
 	// 高峰时段倍率不在本函数处理，由 calculateTokenCost 按 deepseekPeakMultiplierAt
 	// 对默认价卡另行叠加（分组/渠道自定义定价不叠加）。
 	if forceDeepSeekRates && isDeepSeekModel(model) {
 		cloned := *pricing
 		inputPrice, outputPrice, cacheReadPrice := deepseekFlashOffPeakInputPrice, deepseekFlashOffPeakOutputPrice, deepseekFlashOffPeakCacheRead
-		if isDeepSeekProModel(model) {
+		if isDeepSeekProModel(model) && !deepseekProBilledAsFlash(pricingAt) {
 			inputPrice, outputPrice, cacheReadPrice = deepseekProOffPeakInputPrice, deepseekProOffPeakOutputPrice, deepseekProOffPeakCacheRead
 		}
 		if !cloned.priceOverrides.input {
