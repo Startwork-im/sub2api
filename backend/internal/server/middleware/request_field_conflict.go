@@ -7,6 +7,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/requestmodel"
+	"github.com/Wei-Shaw/sub2api/internal/service"
 
 	"github.com/gin-gonic/gin"
 )
@@ -32,6 +33,10 @@ import (
 //
 // Responses WebSocket 的帧不经过这里，由 ResponsesWebSocket 对每一帧执行同一规则。
 func RejectConflictingRequestFields() gin.HandlerFunc {
+	return CheckGatewayFields(nil)
+}
+
+func CheckGatewayFields(keys *service.APIKeyService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.Request == nil || c.Request.Body == nil || c.Request.Body == http.NoBody {
 			c.Next()
@@ -59,6 +64,17 @@ func RejectConflictingRequestFields() gin.HandlerFunc {
 
 		field, conflict := requestmodel.ConflictingField(c.GetHeader("Content-Type"), body)
 		if !conflict {
+			if key, ok := GetAPIKeyFromContext(c); ok && keys.HasAstraQuota(key) {
+				models := requestmodel.FromBodyCandidates(c.FullPath(), c.GetHeader("Content-Type"), body)
+				if err := keys.CheckAstraQuota(c.Request.Context(), key, models); err != nil {
+					status, kind := http.StatusServiceUnavailable, "api_error"
+					if err == service.ErrAstraSpent {
+						status, kind = http.StatusTooManyRequests, "rate_limit_error"
+					}
+					c.AbortWithStatusJSON(status, gin.H{"error": gin.H{"type": kind, "message": err.Error()}})
+					return
+				}
+			}
 			c.Next()
 			return
 		}

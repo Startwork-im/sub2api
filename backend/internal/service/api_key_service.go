@@ -298,6 +298,7 @@ type RateLimitCacheInvalidator interface {
 }
 
 type APIKeyService struct {
+	astra                     astraQuota
 	apiKeyRepo                APIKeyRepository
 	userRepo                  UserRepository
 	groupRepo                 GroupRepository
@@ -356,6 +357,7 @@ func NewAPIKeyService(
 	cfg *config.Config,
 ) *APIKeyService {
 	svc := &APIKeyService{
+		astra:             loadAstraQuota(),
 		apiKeyRepo:        apiKeyRepo,
 		userRepo:          userRepo,
 		groupRepo:         groupRepo,
